@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eri: When the Earth Was Water</title>
+<meta name="claude:search" content="A first-person 3D story game telling the Nri founding legend of Eri, from the drowned world to the bronze casters of Igbo-Ukwu. The player descends from the sky, works the bellows, carries fire, plants yams and walks through a village at night, then can roam freely. Realistic water, sky, forest and firelight drawn in three.js. Also: Igbo mythology simulation, walking simulator, history game.">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas tabindex="0" aria-label="Eri, a 3D simulation"></canvas>
+<div id="bars"><i></i><i></i></div>
+<div id="marks" aria-hidden="true"></div>
+<div id="obj" role="status"></div>
+<div id="heat"><span>Embers</span><div><i></i></div></div>
+<div id="day"><small></small><b></b></div>
+<div id="card"></div>
+<div id="rhythm" aria-hidden="true">
+  <kbd>A</kbd>
+  <svg viewBox="0 0 200 112"><path class="t" d="M20 100A80 80 0 0 1 180 100"/><path class="z" d="M20 100A80 80 0 0 1 180 100"/><path class="h" d="M20 100A80 80 0 0 1 180 100"/><path class="p" d="M38 100A62 62 0 0 1 162 100"/><text x="100" y="86">Heat</text><text x="100" y="104" class="s">Keep it in the bright part</text></svg>
+  <kbd>D</kbd>
+</div>
+<div id="prompt"></div>
+<div id="sub" aria-live="polite"></div>
+<button id="actb" type="button">E</button>
+<aside id="note">
+  <h2>The roped vessel of Igbo-Ukwu</h2>
+  <p>In 1938 Isaiah Anozie was digging a cistern in his compound at Igbo-Ukwu when his hoe struck bronze. Archaeologists led by Thurstan Shaw excavated from 1959. They found finely cast bronzes, more than 165,000 beads, and a dignitary buried seated in regalia.</p>
+  <p>This vessel comes from that hoard, often dated to around the 9th century, though some newer studies make it somewhat younger. It was cast by the lost-wax method, rope and knots included. Many scholars connect the finds to the priest-kings of Nri.</p>
+</aside>
+<section id="free">
+  <label>Time of day <input type="range" id="f-hour" min="0" max="24" step="0.05" value="16.8"></label>
+  <label>Cloud <input type="range" id="f-cover" min="0" max="0.9" step="0.01" value="0.4"></label>
+  <label>Rain <input type="range" id="f-rain" min="0" max="1" step="0.01" value="0"></label>
+  <label>Mist <input type="range" id="f-mist" min="0" max="1.6" step="0.01" value="0.25"></label>
+</section>
+<div id="fade"></div>
+<main id="title">
+  <div class="in">
+    <h1 lang="ig">Eri</h1>
+    <p class="tag">When the earth was water</p>
+    <svg class="uli" viewBox="0 0 320 34" aria-hidden="true"><path d="M4 17C24 2 44 2 58 17s34 15 54 0M316 17c-20-15-40-15-54 0s-34 15-54 0"/><path d="M160 17c0-5 7-5 7 0s-13 8-13-1 20-13 20 1-28 15-28-1"/><circle cx="124" cy="17" r="2.4"/><circle cx="196" cy="17" r="2.4"/></svg>
+    <p class="lead">A playable telling of the founding legend of Nri, in Igboland, from the drowned world to the bronze casters of Igbo-Ukwu.</p>
+    <div id="load"><div><i></i></div><span>Waking the river</span></div>
+    <div id="menu">
+      <button id="begin" type="button">Begin</button>
+      <nav id="chapters" aria-label="Chapters"></nav>
+      <p class="keys" data-in="keys"><b>Mouse</b> look <b>W A S D</b> walk <b>Shift</b> run <b>E</b> act <b>Esc</b> pause. Best with headphones.</p>
+    <p class="keys" data-in="touch"><b>Left side</b> drag to walk <b>Right side</b> drag to look. Best held sideways, with headphones.</p>
+    </div>
+  </div>
+</main>
+<section id="pause" aria-label="Paused">
+  <div class="in">
+    <h2>Paused</h2>
+    <button id="resume" type="button">Continue</button>
+    <nav id="chapters2" aria-label="Chapters"></nav>
+    <div class="set">
+      <label>Detail <select id="s-q"><option value="2">High</option><option value="1">Medium</option><option value="0">Low</option></select></label>
+      <label>Sound <input type="range" id="s-v" min="0" max="1" step="0.01" value="0.8"></label>
+      <label>Look speed <input type="range" id="s-s" min="0.3" max="2.5" step="0.05" value="1"></label>
+    </div>
+  </div>
+</section>
+<section id="end" aria-label="The story and its sources">
+  <div class="in">
+    <h2>What is legend, and what is known</h2>
+    <p><b>The legend.</b> Eri’s descent, the anthill, the marshy earth and the Awka blacksmith come from Nri oral tradition, which was studied closely by the anthropologist M. A. Onwuejeogwu. Towns tell it differently. Aguleri and others keep their own accounts of Eri and his sons, and where he came from is still debated.</p>
+    <p><b>The history.</b> Nri was a real centre of ritual authority, and its influence spread through priests and not through armies. The Igbo-Ukwu bronzes are real, and among the oldest known in West Africa. Linking them to Nri is a widely held interpretation, not a proven fact.</p>
+    <p><b>Imagined here.</b> The spoken lines, the three hearths, the faces, the clothing and the layout of the village.</p>
+    <div class="row"><button id="roam" type="button">Stay in this world</button><button id="again" type="button" class="q">Tell it again</button></div>
+  </div>
+</section>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
