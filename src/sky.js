@@ -23,8 +23,8 @@ void main(){
   }
   float mu=dot(d,s), g=.77;
   float pr=3./(16.*PI)*(1.+mu*mu), pm=3./(8.*PI)*((1.-g*g)*(1.+mu*mu))/(pow(1.+g*g-2.*g*mu,1.5)*(2.+g*g));
-  vec3 c=20.*(pr*kr*sr+pm*km*sm+ms*.035);
-  c+=vec3(.0011,.0019,.0042)*(1.-.5*clamp(el,0.,1.)); // starlit airglow
+  vec3 c=20.*(pr*kr*sr+pm*km*sm+ms*.042);
+  c+=vec3(.0013,.0022,.0048)*(1.-.5*clamp(el,0.,1.)); // deep starlit tropical airglow
   if(el<0.) c*=mix(1.,.35,smoothstep(0.,.5,-el));
   gl_FragColor=vec4(c,1.);
 }`;
@@ -63,9 +63,10 @@ vec4 clouds(vec3 ro,vec3 rd,int steps,float jit,vec3 amb){
     vec3 p=ro+rd*t; float d=cloudD(p,true);
     if(d>.002){
       float s=0.; for(int j=1;j<5;j++) s+=cloudD(p+uLightDir*float(j*j)*22.,false)*float(2*j-1)*22.;
-      float od=s*.028, h=(p.y-CB)/(CT-CB);
-      vec3 li=uLightCol*(exp(-od)+.32*exp(-od*.22)+.12*exp(-od*.06))*ph*(1.-exp(-d*9.))*3.2+amb*(.35+.75*h);
-      float ex=exp(-d*ds*.021); L+=T*li*(1.-ex); T*=ex; if(T<.01) break;
+      float od=s*.029, h=(p.y-CB)/(CT-CB);
+      float powder=1.-exp(-d*12.);
+      vec3 li=uLightCol*(exp(-od)+.36*exp(-od*.22)+.14*exp(-od*.055))*ph*powder*(1.12-.28*exp(-od*2.4))*3.35+amb*(.28+.84*h);
+      float ex=exp(-d*ds*.022); L+=T*li*(1.-ex); T*=ex; if(T<.01) break;
     }
     t+=ds;
   }

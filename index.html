@@ -44,6 +44,10 @@
     <div id="load"><div><i></i></div><span>Waking the river</span></div>
     <div id="menu">
       <button id="begin" type="button">Begin</button>
+      <div class="langbar" role="group" aria-label="Voice and subtitle language">
+        <label><span>Voice</span><select id="t-vl"><option value="en">English (Nigerian)</option><option value="ig">Igbo (Asụsụ Igbo)</option><option value="off">Off</option></select></label>
+        <label><span>Subtitles</span><select id="t-sl"><option value="en">English</option><option value="ig">Igbo (Asụsụ Igbo)</option><option value="both">Both (Igbo + English)</option></select></label>
+      </div>
       <nav id="chapters" aria-label="Chapters"></nav>
       <p class="keys" data-in="keys"><b>Mouse</b> look <b>W A S D</b> walk <b>Shift</b> run <b>E</b> act <b>Esc</b> pause. Best with headphones.</p>
     <p class="keys" data-in="touch"><b>Left side</b> drag to walk <b>Right side</b> drag to look. Best held sideways, with headphones.</p>
@@ -58,6 +62,9 @@
     <div class="set">
       <label>Detail <select id="s-q"><option value="2">High</option><option value="1">Medium</option><option value="0">Low</option></select></label>
       <label>Sound <input type="range" id="s-v" min="0" max="1" step="0.01" value="0.8"></label>
+      <label>Voice <select id="s-vl"><option value="en">English (Nigerian)</option><option value="ig">Igbo (Asụsụ Igbo)</option><option value="off">Off</option></select></label>
+      <label>Voice volume <input type="range" id="s-vv" min="0" max="1" step="0.01" value="1"></label>
+      <label>Subtitles <select id="s-sl"><option value="en">English</option><option value="ig">Igbo (Asụsụ Igbo)</option><option value="both">Both (Igbo + English)</option></select></label>
       <label>Look speed <input type="range" id="s-s" min="0.3" max="2.5" step="0.05" value="1"></label>
     </div>
   </div>

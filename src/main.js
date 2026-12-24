@@ -82,18 +82,27 @@ async function boot() {
   // ---- menus ------------------------------------------------------------------------------
   const play = (i) => { audio.start(); mode = 'play'; pl.wantLock = true; ui.show('title', false); ui.show('pause', false); ui.show('end', false); canvas.focus(); pl.lock(); story.go(i); };
   for (const id of ['#chapters', '#chapters2']) CHAPTERS.forEach(([, ig, en], i) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<b lang="ig">${ig}</b><span>${en}</span>`; b.onclick = () => play(i); $(id).append(b); });
-  const pause = (on) => { if (on && mode === 'play' && !(story.ended && !story.roam)) { mode = 'pause'; ui.show('pause', true); document.exitPointerLock?.(); audio.ctx?.suspend(); $('#resume').focus(); } else if (!on && mode === 'pause') { mode = 'play'; ui.show('pause', false); audio.start(); canvas.focus(); pl.lock(); } };
+  const pause = (on) => { if (on && mode === 'play' && !(story.ended && !story.roam)) { mode = 'pause'; ui.show('pause', true); document.exitPointerLock?.(); if (audio.ctx?.state === 'running') audio.ctx.suspend().catch(() => {}); $('#resume').focus(); } else if (!on && mode === 'pause') { mode = 'play'; ui.show('pause', false); audio.start(); canvas.focus(); pl.lock(); } };
   $('#begin').onclick = () => play(0); $('#resume').onclick = () => pause(false); addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP') pause(mode === 'play'); });
   let locked = false; document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (locked && !l && mode === 'play' && !story.ended && !story.freeing) pause(true); locked = l; }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   $('#roam').onclick = () => { story.ended = false; ui.show('end', false); pl.wantLock = false; story.freeing = true; story.freeRoam(); }; $('#again').onclick = () => { story.ended = false; ui.show('end', false); title(); };
   const orig = story.onChapter; story.onChapter = (i) => { story.freeing = i === 6; pl.wantLock = i !== 6; orig?.(i); }; const endWatch = setInterval(() => { if (story.ended && document.pointerLockElement) document.exitPointerLock(); }, 300);
   for (const [id, k] of [['hour', 'hour'], ['cover', 'cover'], ['rain', 'rain'], ['mist', 'mist']]) $('#f-' + id).oninput = (e) => { story.E[k] = +e.target.value; };
-  $('#s-q').onchange = (e) => setQ(+e.target.value); $('#s-v').oninput = (e) => audio.volume(+e.target.value); $('#s-s').oninput = (e) => { pl.sens = +e.target.value; }; const ab = $('#actb'); for (const [ev, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]]) ab.addEventListener(ev, () => { if (v && !pl.keys.Act) pl.hit.Act = true; pl.keys.Act = v; });
+  const getLS = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+  const setLS = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+  const setVoiceLang = (lang) => { const v = lang === 'ig' || lang === 'off' ? lang : 'en'; const changed = audio.voiceLang !== v; audio.setVoiceLang(v); if (changed && v !== 'off') audio.stopVoice(); $('#s-vl').value = v; $('#t-vl').value = v; setLS('eri_vlang', v); };
+  const setSubLang = (lang) => { const v = lang === 'ig' || lang === 'both' ? lang : 'en'; ui.setSubLang(v); $('#s-sl').value = v; $('#t-sl').value = v; setLS('eri_slang', v); };
+  const setVoiceVol = (v) => { const n = clamp(+v, 0, 1); audio.setVoiceVolume(n); $('#s-vv').value = n; setLS('eri_vvol', n); };
+  setVoiceLang(getLS('eri_vlang', 'en'));
+  setSubLang(getLS('eri_slang', 'en'));
+  const savedVVol = parseFloat(getLS('eri_vvol', '1'));
+  setVoiceVol(Number.isFinite(savedVVol) ? savedVVol : 1);
+  $('#s-q').onchange = (e) => setQ(+e.target.value); $('#s-v').oninput = (e) => audio.volume(+e.target.value); $('#s-vv').oninput = (e) => setVoiceVol(e.target.value); $('#s-vl').onchange = (e) => setVoiceLang(e.target.value); $('#t-vl').onchange = (e) => setVoiceLang(e.target.value); $('#s-sl').onchange = (e) => setSubLang(e.target.value); $('#t-sl').onchange = (e) => setSubLang(e.target.value); $('#s-s').oninput = (e) => { pl.sens = +e.target.value; }; const ab = $('#actb'); for (const [ev, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]]) ab.addEventListener(ev, () => { if (v && !pl.keys.Act) pl.hit.Act = true; pl.keys.Act = v; });
   await step(100); $('#title').classList.add('ready'); $('#begin').focus();
 
   let last = performance.now(); if (!debug) renderer.setAnimationLoop((now) => { const raw = Math.max(0, (now - last) / 1000), dt = Math.min(.05, raw); last = now; if (mode === 'play' && raw < .2) adapt(raw); frame(dt); });
   if (debug) { // deterministic stepping for tests: G.run(seconds, perFrame)
-    window.G = { get fitted() { return fitted; }, setQ, sun, story, pl, camera, renderer, post, scene, U, THREE, V, frame, sky, fx, ui, audio, heightAt, PLACE, play: (i) => { mode = 'play'; ui.show('title', false); story.go(i); }, get mode() { return mode; },
+    window.G = { get fitted() { return fitted; }, setQ, setVoiceLang, setSubLang, setVoiceVol, sun, story, pl, camera, renderer, post, scene, U, THREE, V, frame, sky, fx, ui, audio, heightAt, PLACE, play: (i) => { mode = 'play'; ui.show('title', false); story.go(i); }, get mode() { return mode; },
       async run(sec, fn, dt = 1 / 30) { const n = Math.ceil(sec / dt); for (let i = 0; i < n; i++) { if (fn && fn(i * dt) === false) break; frame(dt, false); await null; await null; await null; } frame(1e-4); frame(1e-4); } }; if (import.meta.env.DEV) window.A = (await import('./autoplay.js')).autoplay(window.G);
   }
 }

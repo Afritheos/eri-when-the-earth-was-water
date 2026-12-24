@@ -11,19 +11,19 @@ vec3 vor(vec2 u,float P){ vec2 p=u*P,i=floor(p),f=fract(p); float a=9.,b=9.,id=0
 float straw(vec2 u,float P,float len,float w){ vec2 p=u*P,i=floor(p),f=fract(p); float m=0.; for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 g=vec2(x,y),o=h2(i+g,P); float a=h1(i+g+11.,P)*6.283; vec2 d=vec2(cos(a),sin(a)),q=f-g-o; q+=d.yx*vec2(1,-1)*pow(dot(q,d),2.)*(h1(i+g+3.,P)-.5)*.8; float t=clamp(dot(q,d),-len,len); m=max(m,smoothstep(w,w*.3,length(q-d*t))*(.5+.5*h1(i+g+23.,P))); } return m; }
 void main(){
   vec2 u=vUv; vec3 c; float h;
-  if(uMode<.5){ // wet river mud: smooth lumps, silt ripples, rotting stems
-    float a=fb(u,4.,7), b=fb(u+.37,9.,5); float s=straw(u,11.,.34,.03)*.8; vec3 k=vor(u+vec2(a,b)*.05,26.);
-    h=a*.75+smoothstep(.45,.0,k.x)*.09+s*.16+.05*sin((u.y*46.+b*9.)*6.283)*smoothstep(.4,.6,b);
-    c=mix(vec3(.030,.024,.017),vec3(.092,.068,.044),smoothstep(.3,.7,a)); c=mix(c,vec3(.05,.052,.028),smoothstep(.52,.68,b)*.6); c=mix(c,vec3(.10,.078,.042),s*.6);
-  } else if(uMode<1.5){ // drying laterite, cracked at two scales
-    vec2 w=u+(vec2(fb(u,8.,4),fb(u+.5,8.,4))-.5)*.10; vec3 k=vor(w,7.),q=vor(w+.21,19.); float a=fb(u,12.,6);
-    float e=smoothstep(.0,.13,k.y), e2=smoothstep(.0,.10,q.y); float curl=smoothstep(.13,.42,k.y);
-    h=e*(.62+.10*(1.-curl)+k.z*.10)+e2*.07+a*.16;
-    c=mix(vec3(.21,.092,.043),vec3(.36,.195,.108),a*.9+k.z*.25-.15); c*=mix(.16,1.,e)*mix(.72,1.,e2); c=mix(c,c*vec3(1.12,1.08,1.),1.-curl);
-  } else { // forest-edge soil: crumbs, pebbles, dead grass
-    float a=fb(u,6.,7); vec3 k=vor(u,31.),q=vor(u+.4,60.); float s=max(straw(u,9.,.42,.022),straw(u+.31,15.,.40,.026)); float peb=smoothstep(.30,.12,k.x)*step(.62,k.z);
-    h=a*.55+peb*.20+smoothstep(.4,.1,q.x)*.07+s*.20;
-    c=mix(vec3(.075,.042,.024),vec3(.185,.108,.060),a); c=mix(c,vec3(.24,.15,.10)*(.6+k.z*.6),peb*.8); c=mix(c,vec3(.33,.25,.125),s*.75);
+  if(uMode<.5){ // wet river mud: smooth lumps, silt ripples, organic grit and rotting stems
+    float a=fb(u,4.,7), b=fb(u+.37,9.,5), gr=fb(u+.73,32.,4); float s=straw(u,11.,.34,.028)*.85; vec3 k=vor(u+vec2(a,b)*.05,26.);
+    h=a*.72+smoothstep(.45,.0,k.x)*.10+s*.16+gr*.06+.05*sin((u.y*46.+b*9.)*6.283)*smoothstep(.4,.6,b);
+    c=mix(vec3(.026,.020,.014),vec3(.095,.068,.042),smoothstep(.28,.72,a)); c=mix(c,vec3(.045,.052,.024),smoothstep(.50,.68,b)*.65); c=mix(c,vec3(.11,.082,.042),s*.65); c*=mix(.86,1.14,gr);
+  } else if(uMode<1.5){ // drying West African laterite clay, deeply cracked at two scales with mineral grit
+    vec2 w=u+(vec2(fb(u,8.,4),fb(u+.5,8.,4))-.5)*.11; vec3 k=vor(w,7.),q=vor(w+.21,19.); float a=fb(u,12.,6), gr=fb(u+.19,44.,4);
+    float e=smoothstep(.0,.14,k.y), e2=smoothstep(.0,.10,q.y); float curl=smoothstep(.14,.44,k.y);
+    h=e*(.62+.12*(1.-curl)+k.z*.10)+e2*.08+a*.14+gr*.05;
+    c=mix(vec3(.23,.094,.041),vec3(.40,.205,.108),a*.85+k.z*.28-.14); c*=mix(.11,1.,e)*mix(.68,1.,e2); c=mix(c,c*vec3(1.15,1.07,.96),1.-curl); c*=mix(.90,1.12,gr);
+  } else { // forest-edge humus soil: dark organic crumbs, laterite pebbles, dried grass litter
+    float a=fb(u,6.,7), gr=fb(u+.61,38.,4); vec3 k=vor(u,31.),q=vor(u+.4,60.); float s=max(straw(u,9.,.42,.022),straw(u+.31,15.,.40,.026)); float peb=smoothstep(.30,.12,k.x)*step(.60,k.z);
+    h=a*.52+peb*.22+smoothstep(.4,.1,q.x)*.08+s*.20+gr*.06;
+    c=mix(vec3(.065,.036,.020),vec3(.180,.102,.054),a); c=mix(c,vec3(.26,.155,.095)*(.6+k.z*.6),peb*.85); c=mix(c,vec3(.34,.255,.122),s*.78); c*=mix(.88,1.12,gr);
   }
   gl_FragColor=vec4(c,h);
 }`;
@@ -83,12 +83,15 @@ export function buildTerrain(renderer) {
         float carpet=w.z*(.42+.5*smoothstep(6.,60.,d)); carpet=max(carpet,smoothstep(230.,420.,length(p))*.9*smoothstep(-.2,.6,above));
         c=mix(c,leaf*(.75+.5*nf),clamp(carpet,0.,1.));
         c=mix(c,vec3(.185,.122,.072)*(.7+.9*a1.a+.4*nf),uWither*.62*dry*(1.-shore));
-        float wet=clamp(max(smoothstep(.34,-.03,above+nf*.08),(1.-dry)*smoothstep(1.1,.1,above)),0.,1.); wet=max(wet,uRain*.75);
-        float pool=wet*smoothstep(.55,.36,a0.a*w.x+a1.a*w.y+a2.a*w.z);
-        c*=mix(1.,.52,wet);
-        gR=mix(mix(.93,.98,w.y),mix(.46,.12,pool),wet); gR=mix(gR,.95,carpet);
-        gAO=mix(1.,nn.z,.8); float far=smoothstep(90.,20.,d)*(1.-pool*.8);
-        gN=normalize(vWN+vec3(nn.x,0.,nn.y)*1.25*far);
+        float wet=clamp(max(smoothstep(.38,-.03,above+nf*.09),(1.-dry)*smoothstep(1.15,.08,above)),0.,1.); wet=max(wet,uRain*.78);
+        float hMix=a0.a*w.x+a1.a*w.y+a2.a*w.z;
+        float pool=wet*smoothstep(.56,.35,hMix);
+        float micro=fbm2(p*6.5,2)*smoothstep(14.,2.,d);
+        c*=1.+micro*.10;
+        c*=mix(1.,.46,wet);
+        gR=mix(mix(.91,.97,w.y),mix(.38,.07,pool),wet); gR=mix(gR,.92,carpet);
+        gAO=mix(1.,nn.z,.86); float far=smoothstep(95.,18.,d)*(1.-pool*.85);
+        gN=normalize(vWN+vec3(nn.x,0.,nn.y)*1.50*far);
         diffuseColor.rgb=c;
       }`,
       roughnessmap_fragment: 'float roughnessFactor=gR;',

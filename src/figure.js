@@ -2,7 +2,7 @@
 // face), turned into a mesh with surface nets, then skinned to a skeleton that
 // is posed with inverse kinematics.
 import * as THREE from 'three';
-import { V, clamp, lerp, smooth, rng, U, pick, NOISE, patch } from './shared.js';
+import { V, clamp, lerp, smooth, rng, U, pick, NOISE, patch, HEARTHS } from './shared.js';
 
 import { J, BONES, PARENT, at, shape } from './sculpt.js';
 import SculptWorker from './sculpt.worker.js?worker&inline';
@@ -18,14 +18,14 @@ export function sculptAll(list) {
   })));
 }
 
-const SKIN_HEAD = `varying vec3 vRest,vMask; uniform vec3 uTone; uniform float uSweat,uChalk,uIchi; uniform vec3 uLightDir,uLightCol; ${NOISE}
+const SKIN_HEAD = `varying vec3 vRest,vMask,vWPos; uniform vec3 uTone; uniform float uSweat,uChalk,uIchi; uniform vec3 uLightDir,uLightCol; uniform vec4 uFire[${HEARTHS + 2}]; ${NOISE}
  uniform highp sampler3D uNoise3; const mat3 RM=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6);
  float bN(vec3 p,float s){ p=RM*p*s*.028; return (textureLod(uNoise3,p,0.).g+textureLod(uNoise3,p.zxy*1.9+.3,0.).g-1.)*3.2; }`;
 function skinMat({ tone = [.115, .052, .028], sweat = .5, chalk = 0, ichi = 0 }) {
-  const m = new THREE.MeshPhysicalMaterial({ roughness: .55, clearcoat: .10, clearcoatRoughness: .4, specularIntensity: .55 });
+  const m = new THREE.MeshPhysicalMaterial({ roughness: .52, clearcoat: .14, clearcoatRoughness: .35, specularIntensity: .62 });
   return patch(m, {
-    key: 'skin', uniforms: { uTone: { value: new THREE.Vector3(...tone) }, uSweat: { value: sweat }, uChalk: { value: chalk }, uIchi: { value: ichi }, ...pick('uLightDir', 'uLightCol', 'uNoise3') },
-    vHead: 'attribute vec3 aRest,aMask; varying vec3 vRest,vMask;', v: { begin_vertex: '@ vRest=aRest; vMask=aMask;' }, fHead: SKIN_HEAD + ' float sR;',
+    key: 'skin', uniforms: { uTone: { value: new THREE.Vector3(...tone) }, uSweat: { value: sweat }, uChalk: { value: chalk }, uIchi: { value: ichi }, ...pick('uLightDir', 'uLightCol', 'uNoise3', 'uFire') },
+    vHead: 'attribute vec3 aRest,aMask; varying vec3 vRest,vMask,vWPos;', v: { begin_vertex: '@ vRest=aRest; vMask=aMask;', worldpos_vertex: '@\n vWPos=(modelMatrix*vec4(transformed,1.)).xyz;' }, fHead: SKIN_HEAD + ' float sR;',
     f: {
       map_fragment: /* glsl */`{ vec3 p=vRest; float n=bN(p,9.)*.5, f=bN(p,60.)*.33; vec3 c=uTone*(1.+n*.16+f*.10);
         c=mix(c,c*vec3(1.25,.92,.85),smoothstep(.03,.0,abs(p.y-1.632)-.02)*smoothstep(.04,.09,p.z)*.5*step(1.5,p.y)); // warmth across nose and cheeks
@@ -43,7 +43,14 @@ function skinMat({ tone = [.115, .052, .028], sweat = .5, chalk = 0, ichi = 0 })
         diffuseColor.rgb=c; }`,
       roughnessmap_fragment: 'float roughnessFactor=sR;',
       normal_fragment_maps: /* glsl */`{ float h=(bN(vRest,900.)*.00006+bN(vRest,260.)*.00010)*(1.-vMask.x)+vMask.x*(vnoise(vRest.xy*700.)*vnoise(vRest.zy*700.))*.0016; vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition); vec3 r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(det)*normal-g*smoothstep(4.,.6,length(vViewPosition))); }`,
-      lights_fragment_end: '@ { vec3 Lv=normalize((viewMatrix*vec4(uLightDir,0.)).xyz); float w=dot(geometryNormal,Lv); reflectedLight.directDiffuse+=vec3(.022,.006,.003)*uLightCol*smoothstep(-.35,.1,w)*smoothstep(.45,.0,w)*.12*(1.-vMask.x); }',
+      lights_fragment_end: `@ { vec3 Lv=normalize((viewMatrix*vec4(uLightDir,0.)).xyz); float w=dot(geometryNormal,Lv);
+        reflectedLight.directDiffuse+=vec3(.026,.007,.003)*uLightCol*smoothstep(-.38,.12,w)*smoothstep(.50,.0,w)*.15*(1.-vMask.x);
+        // Warm firelight subsurface wrap + sweat rim highlights around the forge and village bonfire
+        float rim=pow(1.-max(dot(geometryNormal,geometryViewDir),0.),2.6)*(1.-vMask.x);
+        for(int i=0;i<${HEARTHS + 2};i++){ vec4 f=uFire[i]; if(f.w>0.){ vec3 dl=f.xyz-vWPos; float d2=dot(dl,dl)+.4; vec3 flv=normalize((viewMatrix*vec4(dl,0.)).xyz); float fw=dot(geometryNormal,flv);
+          float att=f.w/(2.2+d2*1.4);
+          reflectedLight.directDiffuse+=vec3(.042,.011,.003)*att*smoothstep(-.45,.35,fw)*(1.-vMask.x);
+          reflectedLight.directSpecular+=vec3(1.,.55,.22)*att*rim*(.10+.18*uSweat)*smoothstep(-.2,.5,fw); } } }`,
     },
   });
 }
@@ -58,6 +65,7 @@ function clothMat({ colour = [.42, .35, .25], stripe = [.16, .07, .03], indigo =
         vec3 c=uA*(.9+.16*slub+.12*(weave-.5)*fade)*(1.+.22*fbm2(q*12.,3)); float b=smoothstep(.0035,.0025,abs(mod(p.y,.115)-.03))+smoothstep(.002,.0012,abs(mod(p.y,.115)-.042)); c=mix(c,uB*(.8+.4*slub),clamp(b,0.,1.)*.85);
         c*=mix(.72,1.,smoothstep(.5,.62,p.y+vnoise(q*40.)*.03)); diffuseColor.rgb=c; }`,
       normal_fragment_maps: '{ vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition); vec3 r1=cross(dy,normal),r2=cross(normal,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(tH)*r1+dFdy(tH)*r2); normal=normalize(abs(det)*normal-g); }',
+      lights_fragment_end: '@ { float sh=pow(1.-max(dot(geometryNormal,geometryViewDir),0.),3.2); reflectedLight.indirectDiffuse+=diffuseColor.rgb*sh*.22; }',
     },
   });
 }

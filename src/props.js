@@ -26,17 +26,17 @@ export function surf({ a, b, scale = [6, 6, 6], bump = .004, rough = [.8, .95], 
 export const MAT = {};
 export function initMaterials() {
   Object.assign(MAT, {
-    termite: surf({ a: [.20, .085, .04], b: [.33, .165, .085], scale: [9, 5, 9], bump: .055, crack: .22 }),
-    clay: surf({ a: [.17, .078, .042], b: [.29, .15, .085], scale: [14, 14, 14], bump: .016, crack: .3 }),
-    pot: surf({ a: [.085, .036, .022], b: [.17, .072, .038], scale: [20, 26, 20], bump: .003, rough: [.5, .75], side: THREE.DoubleSide }),
-    wood: surf({ a: [.055, .029, .015], b: [.15, .083, .042], scale: [70, 7, 70], bump: .006, rough: [.6, .85] }),
-    bark: surf({ a: [.055, .04, .028], b: [.17, .125, .085], scale: [50, 12, 50], bump: .02 }),
-    hide: surf({ a: [.12, .062, .03], b: [.29, .17, .09], scale: [30, 30, 30], bump: .004, rough: [.55, .8], side: THREE.DoubleSide }),
-    stone: surf({ a: [.055, .05, .045], b: [.16, .145, .125], scale: [16, 16, 16], bump: .014, rough: [.55, .85] }),
-    iron: surf({ a: [.045, .04, .038], b: [.14, .115, .10], scale: [40, 40, 40], bump: .002, rough: [.4, .7], metal: .85 }),
-    bronze: surf({ a: [.46, .27, .10], b: [.72, .47, .20], scale: [26, 26, 26], bump: .0015, rough: [.24, .46], metal: 1, patina: .55 }),
-    soil: surf({ a: [.075, .036, .020], b: [.17, .085, .045], scale: [30, 30, 30], bump: .035 }),
-    thatch: surf({ a: [.17, .115, .055], b: [.36, .265, .14], scale: [40, 40, 40], bump: 0, vertexColors: true, side: THREE.DoubleSide }),
+    termite: surf({ a: [.22, .090, .040], b: [.37, .180, .092], scale: [9, 5, 9], bump: .062, crack: .26 }),
+    clay: surf({ a: [.18, .080, .042], b: [.31, .160, .088], scale: [14, 14, 14], bump: .019, crack: .34 }),
+    pot: surf({ a: [.082, .034, .020], b: [.18, .076, .039], scale: [20, 26, 20], bump: .004, rough: [.44, .72], side: THREE.DoubleSide }),
+    wood: surf({ a: [.052, .027, .014], b: [.155, .086, .043], scale: [70, 7, 70], bump: .007, rough: [.58, .85] }),
+    bark: surf({ a: [.052, .038, .026], b: [.175, .128, .085], scale: [50, 12, 50], bump: .024 }),
+    hide: surf({ a: [.12, .062, .03], b: [.30, .175, .092], scale: [30, 30, 30], bump: .005, rough: [.52, .78], side: THREE.DoubleSide }),
+    stone: surf({ a: [.052, .048, .043], b: [.165, .148, .128], scale: [16, 16, 16], bump: .017, rough: [.52, .84] }),
+    iron: surf({ a: [.045, .04, .038], b: [.15, .125, .105], scale: [40, 40, 40], bump: .0025, rough: [.36, .66], metal: .88 }),
+    bronze: surf({ a: [.52, .30, .11], b: [.82, .54, .23], scale: [26, 26, 26], bump: .0018, rough: [.20, .42], metal: .96, patina: .48, env: 1.35 }),
+    soil: surf({ a: [.070, .034, .018], b: [.175, .086, .044], scale: [30, 30, 30], bump: .038 }),
+    thatch: surf({ a: [.18, .120, .056], b: [.38, .275, .142], scale: [40, 40, 40], bump: 0, vertexColors: true, side: THREE.DoubleSide }),
   });
 }
 const mk = (g, m, o = {}) => { const k = new THREE.Mesh(g, m); k.castShadow = k.receiveShadow = true; Object.assign(k, o.set || {}); if (o.p) k.position.set(...o.p); if (o.r) k.rotation.set(...o.r); if (o.s) k.scale.setScalar(o.s); return k; };

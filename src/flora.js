@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, NOISE, FIELD, FIELD_U, patch, pick, rng, heightAt, riverX, PLACE, V, smooth, lerp } from './shared.js';
+import { U, NOISE, FIELD, FIELD_U, HEARTHS, patch, pick, rng, heightAt, riverX, PLACE, V, smooth, lerp } from './shared.js';
 import { Geo } from './geo.js';
 
 const up = V(0, 1, 0);
@@ -7,15 +7,63 @@ const up = V(0, 1, 0);
 // ---- leaf cluster texture -------------------------------------------------
 function leafTexture(kind) {
   const S = 512, r = rng(kind === 'fine' ? 5 : 9), mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c.getContext('2d', { willReadFrequently: true }); };
-  const col = mk(), al = mk(); col.fillStyle = '#5a7226'; col.fillRect(0, 0, S, S); al.fillStyle = '#000'; al.fillRect(0, 0, S, S);
+  const col = mk(), al = mk(); col.fillStyle = '#384e19'; col.fillRect(0, 0, S, S); al.fillStyle = '#000'; al.fillRect(0, 0, S, S);
   const leaf = (x, y, a, L, W) => {
-    const hue = 74 + r() * 26, li = 21 + r() * 17, sa = 38 + r() * 22;
+    const young = r() < .11, aged = !young && r() < .08;
+    const hue = (young ? 76 : aged ? 68 : 86) + r() * (young ? 12 : 28);
+    const li = (young ? 24 : aged ? 18 : 16) + r() * 14;
+    const sa = (young ? 48 : aged ? 32 : 40) + r() * 24;
+    const path = (g) => {
+      g.beginPath(); g.moveTo(0, 0);
+      g.bezierCurveTo(W * 1.04, L * .22, W * .94, L * .64, 0, L);
+      g.bezierCurveTo(-W * .94, L * .64, -W * 1.04, L * .22, 0, 0);
+    };
     for (const [g, isA] of [[col, 0], [al, 1]]) {
-      g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(W, L * .22, W * .95, L * .62, 0, L); g.bezierCurveTo(-W * .95, L * .62, -W, L * .22, 0, 0);
+      g.save(); g.translate(x, y); g.rotate(a); path(g);
       if (isA) { g.fillStyle = '#fff'; g.fill(); } else {
-        const q = g.createLinearGradient(-W, 0, W, 0); q.addColorStop(0, `hsl(${hue} ${sa}% ${li * .8}%)`); q.addColorStop(.49, `hsl(${hue} ${sa}% ${li}%)`); q.addColorStop(.52, `hsl(${hue - 6} ${sa}% ${li * 1.22}%)`); q.addColorStop(1, `hsl(${hue - 4} ${sa}% ${li * 1.05}%)`);
-        g.fillStyle = q; g.fill(); g.strokeStyle = `hsl(${hue - 14} 42% ${li * 1.7}% / .8)`; g.lineWidth = 1.7; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, L * .96); g.stroke(); g.lineWidth = .7; g.globalAlpha = .5;
-        for (let k = 1; k < 8; k++) { const t = k / 8.5 * L; g.beginPath(); g.moveTo(0, t); g.lineTo(W * .7, t + L * .11); g.moveTo(0, t); g.lineTo(-W * .7, t + L * .11); g.stroke(); }
+        // Soft ambient occlusion shadow beneath overlapping leaves
+        g.save(); g.shadowColor = 'rgba(8,16,4,.40)'; g.shadowBlur = 4; g.shadowOffsetY = 1.5;
+        const lg = g.createLinearGradient(0, 0, 0, L);
+        lg.addColorStop(0, `hsl(${hue + 6} ${sa * .94}% ${li * .72}%)`);
+        lg.addColorStop(.45, `hsl(${hue} ${sa}% ${li}%)`);
+        lg.addColorStop(1, `hsl(${hue - 8} ${Math.min(72, sa * 1.08)}% ${li * 1.15}%)`);
+        g.fillStyle = lg; g.fill(); g.restore();
+
+        // Clip inside blade for folded lamina shade, waxy cuticle sheen & curved pinnate veins
+        g.clip();
+        const q = g.createLinearGradient(-W, 0, W, 0);
+        q.addColorStop(0, 'rgba(6,16,3,.30)');
+        q.addColorStop(.47, 'rgba(10,22,5,.10)');
+        q.addColorStop(.51, 'rgba(210,234,152,.13)');
+        q.addColorStop(.68, 'rgba(228,244,186,.08)');
+        q.addColorStop(1, 'rgba(12,24,6,.12)');
+        g.fillStyle = q; g.fillRect(-W * 1.2, 0, W * 2.4, L * 1.05);
+
+        // Subtle organic chlorophyll mottling
+        for (let m = 0; m < 2; m++) {
+          const mx = (r() - .5) * W * .9, my = (.2 + r() * .6) * L, mr = W * (.45 + r() * .45);
+          const mg = g.createRadialGradient(mx, my, 0, mx, my, mr);
+          mg.addColorStop(0, r() < .5 ? 'rgba(220,236,140,.09)' : 'rgba(10,24,6,.12)');
+          mg.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = mg; g.fillRect(-W * 1.2, 0, W * 2.4, L * 1.05);
+        }
+
+        // Midrib shadow trough + bright sunlit central vein
+        g.strokeStyle = 'rgba(12,24,5,.36)'; g.lineWidth = 2.0; g.beginPath(); g.moveTo(-.7, 0); g.lineTo(-.4, L * .94); g.stroke();
+        g.strokeStyle = `hsl(${hue - 14} 46% ${Math.min(76, li * 1.85)}% / .82)`; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, L * .95); g.stroke();
+
+        // Curved lateral veins with subtle shade relief
+        for (let k = 1; k < 8; k++) {
+          const t = k / 8.4 * L, sp = Math.sin(Math.PI * (k / 8.4));
+          for (const s of [-1, 1]) {
+            g.strokeStyle = 'rgba(10,20,5,.22)'; g.lineWidth = .9; g.beginPath();
+            g.moveTo(0, t + .7); g.quadraticCurveTo(s * W * .42 * sp, t + L * .045, s * W * .82 * sp, t + L * .125); g.stroke();
+            g.strokeStyle = `hsl(${hue - 12} 44% ${Math.min(74, li * 1.65)}% / .48)`; g.lineWidth = .65; g.beginPath();
+            g.moveTo(0, t); g.quadraticCurveTo(s * W * .42 * sp, t + L * .04, s * W * .82 * sp, t + L * .12); g.stroke();
+          }
+        }
+        // Fine leaf edge definition
+        path(g); g.strokeStyle = `hsl(${hue - 6} ${sa}% ${li * 1.3}% / .22)`; g.lineWidth = .8; g.stroke();
       }
       g.restore();
     }
@@ -23,10 +71,17 @@ function leafTexture(kind) {
   const fine = kind === 'fine';
   for (let k = 0; k < (fine ? 9 : 5); k++) { // twigs radiating from the centre, leaves in pairs
     const a = k / (fine ? 9 : 5) * 6.283 + r() * .6, len = S * (.36 + r() * .1); const dx = -Math.sin(a), dy = Math.cos(a);
-    for (const g of [col, al]) { g.strokeStyle = g === al ? '#fff' : '#4a3a20'; g.lineWidth = 3; g.beginPath(); g.moveTo(S / 2, S / 2); g.lineTo(S / 2 + dx * len, S / 2 + dy * len); g.stroke(); }
+    const bend = (r() - .5) * 14, mx = S / 2 + dx * len * .5 - dy * bend, my = S / 2 + dy * len * .5 + dx * bend;
+    const ex = S / 2 + dx * len, ey = S / 2 + dy * len;
+    for (const g of [col, al]) {
+      g.strokeStyle = g === al ? '#fff' : '#3a2b15'; g.lineWidth = 3.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(S / 2, S / 2); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+      if (g !== al) { g.strokeStyle = '#5c4627'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(S / 2 + 1, S / 2); g.quadraticCurveTo(mx + 1, my, ex, ey); g.stroke(); }
+    }
+    const ptAt = (t) => { const u = 1 - t; return [u * u * S / 2 + 2 * u * t * mx + t * t * ex, u * u * S / 2 + 2 * u * t * my + t * t * ey]; };
     const n = fine ? 7 : 5;
-    for (let j = 1; j <= n; j++) for (const s of [-1, 1]) { const t = j / n * len; leaf(S / 2 + dx * t, S / 2 + dy * t, a + s * (.95 - .4 * j / n) + (r() - .5) * .4, S * (fine ? .105 : .19) * (.8 + r() * .4), S * (fine ? .025 : .05)); }
-    leaf(S / 2 + dx * len, S / 2 + dy * len, a, S * (fine ? .1 : .15), S * (fine ? .024 : .042));
+    for (let j = 1; j <= n; j++) for (const s of [-1, 1]) { const [px, py] = ptAt(j / n); leaf(px, py, a + s * (.95 - .4 * j / n) + (r() - .5) * .4, S * (fine ? .105 : .19) * (.8 + r() * .4), S * (fine ? .025 : .05)); }
+    leaf(ex, ey, a, S * (fine ? .1 : .15), S * (fine ? .024 : .042));
   }
   const c = col.getImageData(0, 0, S, S), a = al.getImageData(0, 0, S, S).data; for (let i = 0; i < a.length; i += 4) c.data[i + 3] = a[i];
   const t = new THREE.DataTexture(new Uint8Array(c.data.buffer), S, S); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true;
@@ -50,19 +105,70 @@ export function foliage({ far = false, afloat = false, grow = true, sway = .02, 
     transformed.z+=sw*${sway.toFixed(4)}*(.7*sin(uTime*.9+ph*1.3)+.35*sin(uTime*3.3+position.z*.9));`;
   const opts = { roughness: .74, side: THREE.DoubleSide, vertexColors: false, ...o };
   const m = new THREE.MeshStandardMaterial(opts);
-  const vHead = `varying float vTint; varying float vWi; ${FIELD} uniform float uWind,uWither; float hh(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5); }`;
-  const uni = { ...FIELD_U(), ...pick('uWind', 'uWither', 'uLightDir', 'uLightCol') };
+  const vHeadD = `${FIELD} uniform float uWind,uWither;`;
+  const vHead = `varying float vTint; varying float vWi;${far ? '' : ` varying vec4 vFL; uniform vec4 uFire[${HEARTHS + 2}];`} ${vHeadD} float hh(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5); }`;
+  const uniD = { ...FIELD_U(), ...pick('uWind', 'uWither') };
+  const uni = { ...uniD, ...pick('uLightDir', 'uLightCol', 'uRain', ...(far ? [] : ['uFire'])) };
+  const fireVert = far ? '' : /* glsl */`
+    vFL=vec4(0.);
+    if(gs>.01){
+      vec3 wpos=vec3(0.);
+      #ifdef USE_INSTANCING
+        wpos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+      #else
+        wpos=(modelMatrix*vec4(transformed,1.)).xyz;
+      #endif
+      float fLum=0., bA=0.; vec3 bD=vec3(0.,1.,0.);
+      for(int i=0;i<${HEARTHS + 2};i++){
+        vec4 fi=uFire[i];
+        if(fi.w>0.){
+          vec3 dl=fi.xyz-wpos;
+          float att=fi.w/(2.4+dot(dl,dl)*1.05);
+          fLum+=att;
+          if(att>bA){ bA=att; bD=dl; }
+        }
+      }
+      if(fLum>.006) vFL=vec4((viewMatrix*vec4(normalize(bD),0.)).xyz,fLum);
+    }
+`;
+  const fireFrag = far ? '' : /* glsl */`
+    if(vFL.w>.006){
+      vec3 flv=normalize(vFL.xyz+vec3(0.,1e-5,0.));
+      float fd=max(dot(geometryNormal,flv),0.)*.55+.22;
+      float fb=pow(max(dot(-geometryViewDir,flv),0.),3.2)*${trans.toFixed(2)}*.52;
+      reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.38,.50,.12)*vFL.w*(fd+fb)*.58;
+      reflectedLight.directSpecular+=vec3(1.,.50,.18)*vFL.w*(fres*.045+pow(max(dot(geometryNormal,normalize(flv+geometryViewDir)),0.),24.)*.025)*fresh;
+    }`;
+  const leafLight = trans > 0 ? /* glsl */`
+    vec3 Lv=normalize((viewMatrix*vec4(uLightDir,0.)).xyz);
+    float ndv=max(dot(geometryNormal,geometryViewDir),0.);
+    float fres=pow(1.-ndv,3.6);
+    float leaf=smoothstep(-.005,.03,diffuseColor.g-diffuseColor.r*.85);
+    float fresh=leaf*(1.-vWi*.78);
+    float bl=pow(max(dot(-geometryViewDir,Lv),0.),4.4)*.85+smoothstep(-.25,.85,dot(-geometryNormal,Lv))*.22;
+    vec3 sssTint=mix(vec3(1.18,1.25,.32),vec3(1.25,.86,.30),vWi);
+    reflectedLight.directDiffuse+=diffuseColor.rgb*sssTint*uLightCol*bl*${trans.toFixed(2)}*.30;
+    vec3 hv=normalize(Lv+geometryViewDir);
+    float cuti=pow(max(dot(geometryNormal,hv),0.),30.)*smoothstep(-.05,.38,dot(geometryNormal,Lv));
+    float wetB=1.+uRain*1.15;
+    reflectedLight.directSpecular=reflectedLight.directSpecular*mix(.16,.28,fresh)+uLightCol*(cuti*.016+fres*.0035*max(dot(geometryNormal,Lv)+.25,0.))*fresh*wetB;
+    reflectedLight.indirectSpecular*=mix(.36,.52,fresh*(.45+.55*uRain));
+    ${fireFrag}` : /* glsl */`
+    float ndv=max(dot(geometryNormal,geometryViewDir),0.);
+    float fres=pow(1.-ndv,3.6); float fresh=0.;
+    reflectedLight.directSpecular*=.22; reflectedLight.indirectSpecular*=.45;
+    ${fireFrag}`;
   patch(m, {
     key: 'fol' + keyN++, uniforms: uni, vHead,
-    v: { begin_vertex: `@ ${body} vTint=hh(ip); vWi=uWither;` },
-    fHead: 'varying float vTint; varying float vWi; uniform vec3 uLightDir,uLightCol;',
+    v: { begin_vertex: `@ ${body} ${fireVert} vTint=hh(ip); vWi=uWither;` },
+    fHead: `varying float vTint; varying float vWi;${far ? '' : ' varying vec4 vFL;'} uniform vec3 uLightDir,uLightCol; uniform float uRain;`,
     f: {
       color_fragment: `@ diffuseColor.rgb*=mix(1.-${tint.toFixed(2)},1.+${tint.toFixed(2)},vTint); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${witherTo.map(x => x.toFixed(3))})*(.5+dot(diffuseColor.rgb,vec3(2.))),vWi*(.45+.5*vTint)*${grow ? '1.' : '.6'});`,
-      lights_fragment_end: `@ { vec3 Lv=normalize((viewMatrix*vec4(uLightDir,0.)).xyz); float bl=pow(max(dot(-geometryViewDir,Lv),0.),4.)*.8+.22*max(dot(-geometryNormal,Lv),0.); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.15,1.1,.5)*uLightCol*bl*${trans.toFixed(2)}*.318; reflectedLight.directSpecular*=.22; reflectedLight.indirectSpecular*=.45; }`,
+      lights_fragment_end: `@ { ${leafLight} }`,
     },
   });
   const d = new THREE.MeshDepthMaterial({ map: o.map || null, alphaTest: o.alphaTest || 0, side: THREE.DoubleSide });
-  patch(d, { key: 'fold' + keyN++, uniforms: uni, vHead, v: { begin_vertex: `@ ${body} vTint=0.; vWi=0.;` } });
+  patch(d, { key: 'fold' + keyN++, uniforms: uniD, vHead: vHeadD, v: { begin_vertex: `@ ${body}` } });
   m.userData.depth = d;
   return m;
 }
@@ -89,11 +195,26 @@ function grass(count, size, inner, height, width, segs) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
   const r = rng(count), off = new Float32Array(count * 4); for (let i = 0; i < off.length; i++) off[i] = r();
   g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4)); g.instanceCount = count;
-  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .55 });
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .52 });
   const uCam = { value: V() };
+  const nearFire = inner === 0;
+  const gFireV = nearFire ? /* glsl */`
+        vFL=vec4(0.);
+        if(k>.02){
+          float fLum=0., bA=0.; vec3 bD=vec3(0.,1.,0.);
+          for(int i=0;i<${HEARTHS + 2};i++){ vec4 fi=uFire[i]; if(fi.w>0.){ vec3 dl=fi.xyz-gp; float att=fi.w/(2.0+dot(dl,dl)*1.05); fLum+=att; if(att>bA){ bA=att; bD=dl; } } }
+          if(fLum>.006) vFL=vec4((viewMatrix*vec4(normalize(bD),0.)).xyz,fLum);
+        }` : '';
+  const gFireF = nearFire ? /* glsl */`
+        if(vFL.w>.006){
+          vec3 flv=normalize(vFL.xyz+vec3(0.,1e-5,0.));
+          float fb=pow(max(dot(-geometryViewDir,flv),0.),3.2)*.65+.35;
+          reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.42,.52,.12)*vFL.w*fb*(.35+.65*vT)*.62;
+          reflectedLight.directSpecular+=vec3(1.,.52,.18)*vFL.w*(fres*.045+pow(max(dot(geometryNormal,normalize(flv+geometryViewDir)),0.),24.)*.025)*vT*fresh;
+        }` : '';
   patch(m, {
-    key: 'grass' + size, uniforms: { ...FIELD_U(), ...pick('uWind', 'uWither', 'uLightDir', 'uLightCol'), uCam },
-    vHead: `attribute vec4 aOff; varying vec3 vG; varying float vT; uniform float uWind,uWither; uniform vec3 uCam; ${NOISE} ${FIELD}`,
+    key: 'grass' + size, uniforms: { ...FIELD_U(), ...pick('uWind', 'uWither', 'uLightDir', 'uLightCol', 'uRain', ...(nearFire ? ['uFire'] : [])), uCam },
+    vHead: `attribute vec4 aOff; varying vec3 vG;${nearFire ? ` varying vec4 vFL; uniform vec4 uFire[${HEARTHS + 2}];` : ''} varying float vT,vDew; uniform float uWind,uWither; uniform vec3 uCam; ${NOISE} ${FIELD}`,
     v: {
       beginnormal_vertex: /* glsl */`
         vec2 q=uCam.xz+(fract(aOff.xy-uCam.xz/${size.toFixed(1)})-.5)*${size.toFixed(1)};
@@ -107,14 +228,33 @@ function grass(count, size, inner, height, width, segs) {
         vec2 bend=f*(.25+.55*aOff.w+.5*uWither)+vec2(.8,.45)*wind*1.1; float W=${width.toFixed(4)}*(.7+.6*aOff.z)*(1.-t*.55)*(1.+D*${(.018).toFixed(3)})*step(.02,k);
         vec3 gp=vec3(q.x,y0-.02,q.y)+vec3(sd.x,0.,sd.y)*position.x*W+vec3(bend.x*t*t*H*.75,H*(t-.22*t*t*length(bend)),bend.y*t*t*H*.75);
         vec3 objectNormal=normalize(vec3(f.x*.35+sd.x*position.x*.5-bend.x*t*.5,1.1,f.y*.35+sd.y*position.x*.5-bend.y*t*.5));
-        vT=t; vec3 g1=mix(vec3(.040,.075,.014),vec3(.115,.150,.030),aOff.w*.7+tall*.4); g1=mix(g1,vec3(.27,.215,.085),step(.86,aOff.z*.6+aOff.w*.4)*.8); vG=mix(g1,mix(vec3(.32,.235,.10),vec3(.21,.13,.05),aOff.z),uWither*.92)*(.35+.85*t);`,
+        ${gFireV}
+        vT=t; vDew=smoothstep(.64,.98,hs)*smoothstep(.45,.95,t);
+        vec3 g1=mix(vec3(.028,.068,.011),vec3(.088,.148,.022),aOff.w*.68+tall*.42);
+        g1=mix(g1,vec3(.022,.076,.020),clump*(1.-aOff.w)*.32);
+        g1=mix(g1,vec3(.25,.20,.072),step(.88,aOff.z*.6+aOff.w*.4)*.78);
+        vG=mix(g1,mix(vec3(.32,.235,.10),vec3(.21,.13,.05),aOff.z),uWither*.92)*(.32+.88*t);`,
       begin_vertex: 'vec3 transformed=gp;',
     },
-    fHead: 'varying vec3 vG; varying float vT; uniform vec3 uLightDir,uLightCol;',
+    fHead: `varying vec3 vG;${nearFire ? ' varying vec4 vFL;' : ''} varying float vT,vDew; uniform vec3 uLightDir,uLightCol; uniform float uWither,uRain;`,
     f: {
       color_fragment: 'diffuseColor.rgb=vG;',
       normal_fragment_begin: 'float faceDirection=1.; vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;',
-      lights_fragment_end: '@ { vec3 Lv=normalize((viewMatrix*vec4(uLightDir,0.)).xyz); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.2,1.1,.45)*uLightCol*(pow(max(dot(-geometryViewDir,Lv),0.),5.)*.9+.1)*vT*.318; reflectedLight.directSpecular*=.45; reflectedLight.indirectSpecular*=vT*.5; }',
+      lights_fragment_end: /* glsl */`@ {
+        vec3 Lv=normalize((viewMatrix*vec4(uLightDir,0.)).xyz);
+        float ndv=max(dot(geometryNormal,geometryViewDir),0.);
+        float fres=pow(1.-ndv,3.4);
+        float fresh=1.-uWither*.82;
+        float bl=pow(max(dot(-geometryViewDir,Lv),0.),4.5)*.92+smoothstep(-.25,.85,dot(-geometryNormal,Lv))*.20;
+        vec3 sssTint=mix(vec3(1.20,1.24,.32),vec3(1.24,.85,.30),uWither);
+        reflectedLight.directDiffuse+=diffuseColor.rgb*sssTint*uLightCol*bl*vT*.32;
+        vec3 hv=normalize(Lv+geometryViewDir);
+        float cuti=pow(max(dot(geometryNormal,hv),0.),34.)*smoothstep(-.05,.35,dot(geometryNormal,Lv));
+        float dew=(.38+.62*uRain+vDew*.55)*fresh*vT;
+        reflectedLight.directSpecular=reflectedLight.directSpecular*.36+uLightCol*(cuti*.022+fres*.0045)*dew;
+        reflectedLight.indirectSpecular*=vT*(.40+.28*uRain*fresh);
+        ${gFireF}
+      }`,
     },
   });
   // Clearings, so grass never pokes through the forge, paths or houses.
@@ -214,7 +354,7 @@ export function buildFlora() {
   G.add(sectors(pad.build(), foliage({ grow: false, wet: true, afloat: true, sway: 0, vertexColors: true, roughness: .32, trans: .1 }), lilies, { cast: false }));
 
   // Oil palms rise with the dry land. Raffia palms were always in the water.
-  const pm = foliage({ vertexColors: true, sway: .007, roughness: .5, trans: .45 }), pmStill = foliage({ grow: false, vertexColors: true, sway: .007, roughness: .5, trans: .45 });
+  const pm = foliage({ vertexColors: true, sway: .007, roughness: .44, trans: .54 }), pmStill = foliage({ grow: false, vertexColors: true, sway: .007, roughness: .44, trans: .54 });
   const land = (x, z, y) => free(x, z) && y > -.75;
   const hi = [0, 1].map(k => palm(r, { h: 8 + k * 3.5, fronds: 25 }));
   const nearP = scatter(64, 16, 150, (x, z, y) => land(x, z, y) && patchy(x, z), () => ({ s: .8 + r() * .35 }), .7);

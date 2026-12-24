@@ -3,6 +3,8 @@ import { U, V, PLACE, clamp, lerp, smooth, heightAt, rng } from './shared.js';
 import { Figure, POSES } from './figure.js';
 import * as P from './props.js';
 import { uClear } from './flora.js';
+import { VO } from './vo_manifest.js';
+import { stripHtml } from './i18n.js';
 
 const ease = (t) => t * t * (3 - 2 * t), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const DAYS = ['Eke', 'Orie', 'Afọ', 'Nkwọ'];
@@ -22,7 +24,7 @@ export const CHAPTERS = [
 
 export class Story {
   constructor(g) {
-    Object.assign(this, g); this.ticks = new Set(); this.cine = null; this.marks = []; this.chapter = null; this.t = 0; this.carry = 0; this.greenLand = 0;
+    Object.assign(this, g); this.ticks = new Set(); this.cine = null; this.marks = []; this.chapter = null; this.t = 0; this.carry = 0; this.greenLand = 0; this._saySeq = 0;
     this.E = { hour: 6.5, cover: .5, mist: 1, fog: 1, haze: 1, wind: .5, wither: 0, rain: 0, level: 0, sink: 1.5, exp: 1, warm: 0, sat: 1.05, land: 0, dry0: 0, dry1: 0, dry2: 0, dry3: 0, grn0: 0, beam: 0, open: 0, motes: 0, birds: 0, vig: .32, bloom: .075 };
     this.build();
   }
@@ -33,7 +35,22 @@ export class Story {
   until(c) { return new Promise(r => { const f = (dt) => { if (c(dt)) { this.ticks.delete(f); r(); } }; this.add(f); }); }
   tween(d, fn, e = ease) { return new Promise(r => { let t = 0; const f = (dt) => { t = Math.min(d, t + dt); fn(e(t / d), dt); if (t >= d) { this.ticks.delete(f); r(); } }; this.add(f); }); }
   env(to, d = 0) { if (!d) { Object.assign(this.E, to); return Promise.resolve(); } const from = {}; for (const k in to) from[k] = this.E[k]; return this.tween(d, t => { for (const k in to) this.E[k] = lerp(from[k], to[k], t); }); }
-  async say(text, d) { d ??= 2.2 + text.replace(/<[^>]+>/g, '').length * .055; this.ui.say(text); await this.wait(d); this.ui.say(''); await this.wait(.55); }
+  async say(text, d) {
+    const seq = ++this._saySeq;
+    const plain = stripHtml(text);
+    const entry = VO[plain];
+    d ??= 2.2 + plain.length * .055;
+    const vlang = this.audio.voiceLang;
+    if (entry && vlang !== 'off' && this.audio.voiceVol > .01) {
+      const clipDur = vlang === 'ig' ? (entry.durIg ?? entry.dur) : entry.dur;
+      d = Math.max(d, clipDur + .55);
+      this.audio.speak(entry.id).catch(() => {});
+    }
+    this.ui.say(text);
+    await this.wait(d);
+    if (seq === this._saySeq) this.ui.say('');
+    await this.wait(.55);
+  }
   async fade(on, d = 1.4) { const f = this.look.fade, a = f.value; await this.tween(d, t => f.value = lerp(a, on ? 1 : 0, t)); }
   async title(n, i) { const [, ig, en] = CHAPTERS[i]; this.ui.card(n, ig, en); await this.wait(4.2); this.ui.show('card', false); }
   // Hold or press to act, near a point.
@@ -92,7 +109,7 @@ export class Story {
 
   // Puts the world into the state each chapter begins with.
   reset(i) {
-    this.run = (this.run || 0) + 1; this.ticks.clear(); this.cine = null; this.ui.cinema(false); this.marks = []; this.ui.say(''); this.ui.prompt(null); this.ui.objective(null); for (const k of ['card', 'rhythm', 'heat', 'day', 'end', 'note', 'free']) this.ui.show(k, false);
+    this.run = (this.run || 0) + 1; this._saySeq++; this.ticks.clear(); this.cine = null; this.audio.stopVoice(); this.ui.cinema(false); this.marks = []; this.ui.say(''); this.ui.prompt(null); this.ui.objective(null); for (const k of ['card', 'rhythm', 'heat', 'day', 'end', 'note', 'free']) this.ui.show(k, false);
     const E = this.E, done = i >= 3; Object.assign(E, { hour: 6.55, cover: .5, mist: 1, fog: 1, haze: 1, wind: .45, wither: 0, rain: 0, level: done ? -1 : 0, sink: done ? .6 : 1.5, land: done ? 1 : 0, exp: 1, warm: 0, sat: 1.05, dry0: done ? 600 : i === 2 ? 7 : 0, dry1: 0, dry2: 0, dry3: 0, grn0: done ? 600 : 0, beam: 0, open: 0, motes: done ? 1 : 0, birds: done ? 1 : 0, vig: .32, bloom: .075 });
     this.rope.visible = i < 2; this.forgeG.visible = i >= 2 && i < 4; this.fForge.k.value = this.forgeG.visible ? .5 : 0; this.forge.userData.heat.value = .7; this.eri.root.visible = false; this.smith.root.visible = true; this.ofoSmith.visible = false;
     this.hearths.forEach(h => { h.f.k.value = done && i < 4 ? .45 : 0; h.heat.value = done && i < 4 ? .7 : 0; }); this.fSky.k.value = 0; this.fBowl.k.value = 0; this.bowl.visible = false; this.carry = 0;
@@ -186,7 +203,7 @@ export class Story {
     const { pl, E, audio, ui } = this, c = PLACE.village; Object.assign(E, { hour: 18.9, cover: .28, mist: .28, fog: .8, wind: .3, birds: 0, motes: 1, exp: 1.25 }); audio.score('village'); pl.put(c.x + 21, c.z + 3); pl.face(c.x, 1.4, c.z); this.villagers.forEach(f => { if (f.role === 'talk' || f.role === 'elder') f.look = null; });
     await Promise.all([this.fade(false, 2.4), this.title('Six', 5)]); this.env({ hour: 20.4 }, 60); this.say('They called the town Nri. Its strength was not in soldiers. Its priests walked unarmed from town to town, and quarrels ended where they stood.', 8);
     const s = this.shrine; ui.objective('Walk through the village. See what stands at the shrine'); this.marks = [this.mark(s, 1.6)]; await this.until(() => dist(pl.pos, s) < 3.4); this.marks = []; this.elder.look = pl.pos; await this.act('Look closely', s, { r: 2.6 });
-    ui.objective(null); const p = this.pot.position; this.shot(t => { const a = 1.0 + t * .16; this.look3(V(p.x + Math.cos(a) * .92, p.y + .36, p.z + Math.sin(a) * .92), V(p.x, p.y + .17, p.z), 32); }); this.focus = 1; ui.say(''); ui.show('note', true); await this.act('Step back', null); ui.show('note', false); this.focus = 0; this.endShot(); this.elder.look = null;
+    ui.objective(null); const p = this.pot.position; this.shot(t => { const a = 1.0 + t * .16; this.look3(V(p.x + Math.cos(a) * .92, p.y + .36, p.z + Math.sin(a) * .92), V(p.x, p.y + .17, p.z), 32); }); this.focus = 1; this._saySeq++; ui.say(''); ui.show('note', true); this.audio.speak('note_bronze').catch(() => {}); await this.act('Step back', null); ui.show('note', false); this.audio.stopVoice(); this.focus = 0; this.endShot(); this.elder.look = null;
     this.say('Sit with them a while. When you are ready, go to the fire.', 4.5); ui.objective('Join them at the fire'); this.marks = [this.mark(c, 1.6)]; await this.until(() => dist(pl.pos, c) < 6); this.marks = []; await this.act('Sit by the fire', c, { r: 3.4 }); ui.objective(null);
     await this.fade(true, 1); const y = heightAt(c.x, c.z); this.shot(t => { const u = ease(clamp(t / 34)), a = 4.18 + t * .03, R = lerp(5.4, 38, u); this.look3(V(c.x + Math.cos(a) * R, y + lerp(1.35, 19, u), c.z + Math.sin(a) * R), V(c.x, y + lerp(1.0, 9, u * u), c.z), 48); }); this.fade(false, 1.4); await this.wait(2); await this.say('The water is still down there. Dig deep enough anywhere in this country and you will meet it.', 6.4); await this.say('But we are standing.', 4); await this.wait(9); ui.show('end', true); this.ended = true; await this.until(() => this.roam); 
   }
